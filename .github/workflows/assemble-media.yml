@@ -1,0 +1,37 @@
+name: Assemble media
+on:
+  push:
+    paths:
+      - "payloads/**"
+      - ".github/workflows/assemble-media.yml"
+  workflow_dispatch:
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode payloads and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          for dir in payloads/*/; do
+            [ -d "$dir" ] || continue
+            name=$(basename "$dir")
+            echo "Assembling $name"
+            cat "$dir"part-* | base64 -d > "out/$name"
+            file -b "out/$name"
+            ls -lh "out/$name"
+          done
+          if gh release view media-ep7-10 >/dev/null 2>&1; then
+            gh release upload media-ep7-10 out/* --clobber
+          else
+            gh release create media-ep7-10 out/* \
+              --title "Next Move Stories episodes 7-10 media" \
+              --notes "Public, non-expiring episode video files for Buffer posting."
+          fi
+          echo "Release assets:"
+          gh release view media-ep7-10 --json assets --jq '.assets[] | {name,url,contentType,size}'
