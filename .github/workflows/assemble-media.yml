@@ -32,7 +32,7 @@ jobs:
             echo "$kind"
             ls -lh "out/$name"
             case "$kind" in
-              *MP4*|*ISO Media*|*JPEG*)
+              *MP4*|*ISO*|*JPEG*)
                 cp "out/$name" "media/$name"
                 ;;
               *)
