@@ -12,7 +12,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Decode payloads, commit media, and publish release
+      - name: Decode complete payloads, commit media, and publish release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -22,10 +22,25 @@ jobs:
             [ -d "$dir" ] || continue
             name=$(basename "$dir")
             echo "Assembling $name"
-            cat "$dir"part-* | base64 -d > "out/$name"
-            file -b "out/$name"
+            if ! cat "$dir"part-* | base64 -d > "out/$name" 2>/tmp/decode.err; then
+              echo "Skipping $name: decode failed (probably incomplete)"
+              cat /tmp/decode.err || true
+              rm -f "out/$name"
+              continue
+            fi
+            kind=$(file -b "out/$name")
+            echo "$kind"
             ls -lh "out/$name"
-            cp "out/$name" "media/$name"
+            case "$kind" in
+              *MP4*|*ISO Media*|*JPEG*)
+                cp "out/$name" "media/$name"
+                ;;
+              *)
+                echo "Skipping $name: unexpected type: $kind"
+                rm -f "out/$name"
+                continue
+                ;;
+            esac
           done
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -36,10 +51,16 @@ jobs:
             git commit -m "Add assembled episode media files"
             git push
           fi
+          shopt -s nullglob
+          assets=(out/*)
+          if [ ${#assets[@]} -eq 0 ]; then
+            echo "No complete assets to publish"
+            exit 0
+          fi
           if gh release view media-ep7-10 >/dev/null 2>&1; then
-            gh release upload media-ep7-10 out/* --clobber
+            gh release upload media-ep7-10 "${assets[@]}" --clobber
           else
-            gh release create media-ep7-10 out/* \
+            gh release create media-ep7-10 "${assets[@]}" \
               --title "Next Move Stories episodes 7-10 media" \
               --notes "Public, non-expiring episode video files for Buffer posting."
           fi
