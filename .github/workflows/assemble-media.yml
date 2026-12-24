@@ -22,6 +22,10 @@ jobs:
             [ -d "$dir" ] || continue
             name=$(basename "$dir")
             echo "Assembling $name"
+            if [[ "$name" == *"__"* ]] && [ ! -f "$dir/COMPLETE" ]; then
+              echo "Skipping $name: upload not marked complete"
+              continue
+            fi
             if ! cat "$dir"part-* | base64 -d > "out/$name" 2>/tmp/decode.err; then
               echo "Skipping $name: decode failed (probably incomplete)"
               cat /tmp/decode.err || true
@@ -31,9 +35,16 @@ jobs:
             kind=$(file -b "out/$name")
             echo "$kind"
             ls -lh "out/$name"
+            dest="media/$name"
+            if [[ "$name" == *"__"* ]]; then
+              sub="${name%%__*}"
+              rest="${name#*__}"
+              mkdir -p "media/$sub"
+              dest="media/$sub/$rest"
+            fi
             case "$kind" in
               *MP4*|*ISO*|*JPEG*)
-                cp "out/$name" "media/$name"
+                cp "out/$name" "$dest"
                 ;;
               *)
                 echo "Skipping $name: unexpected type: $kind"
